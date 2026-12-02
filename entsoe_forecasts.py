@@ -32,12 +32,14 @@ def fetch(client, kind, code, a, b):
             return pd.DataFrame()
         except Exception as e:
             msg = str(e).replace(client.api_key, "***")  # the address in the error has the token in it
-            if any(s in msg for s in ("429", "503", "502", "504", "timed out", "Connection")):
+            # busy, any server error (599 too) or no answer: wait and try again
+            status = getattr(getattr(e, "response", None), "status_code", None) or 0
+            if status == 429 or status >= 500 or "timed out" in msg or "Connection" in msg:
                 time.sleep(10 * (attempt + 1))
                 continue
             raise RuntimeError(f"{kind} {code} {a:%Y-%m}: {msg}") from None
     else:
-        raise RuntimeError(f"{kind} {code} {a:%Y-%m}: gave up")
+        raise RuntimeError(f"{kind} {code} {a:%Y-%m}: gave up after 6 tries, {msg}")
     if isinstance(d, pd.Series):
         d = d.to_frame(d.name or "value")
     if isinstance(d.columns, pd.MultiIndex):
